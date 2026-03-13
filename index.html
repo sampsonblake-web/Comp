@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Performance Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+
+<style>
+
+:root{
+--primary:#2c3e50;
+--accent:#3498db;
+--success:#27ae60;
+--danger:#e74c3c;
+--gray:#95a5a6;
+}
+
+body{
+font-family:'Segoe UI',system-ui,sans-serif;
+background:#f4f7f9;
+margin:0;
+padding:20px;
+color:#333;
+}
+
+.container{
+max-width:1400px;
+margin:auto;
+background:white;
+padding:40px;
+border-radius:12px;
+box-shadow:0 10px 25px rgba(0,0,0,0.05);
+}
+
+header{
+border-bottom:2px solid #eee;
+padding-bottom:20px;
+margin-bottom:30px;
+display:flex;
+justify-content:space-between;
+align-items:flex-start;
+}
+
+.header-left{
+display:flex;
+align-items:center;
+gap:20px;
+}
+
+#logoPreview{
+max-height:80px;
+max-width:200px;
+object-fit:contain;
+display:none;
+}
+
+.setup-section{
+display:grid;
+grid-template-columns:1fr 1fr 1fr;
+gap:20px;
+background:#f8f9fa;
+padding:20px;
+border-radius:8px;
+margin-bottom:30px;
+border:2px solid #e1e8ed;
+}
+
+.input-group{
+display:flex;
+flex-direction:column;
+gap:8px;
+}
+
+input[type="text"],input[type="file"]{
+padding:8px;
+border:1px solid #ccc;
+border-radius:4px;
+font-size:0.85em;
+}
+
+.file-status{
+font-size:0.8em;
+font-weight:bold;
+}
+
+.status-ready{
+color:var(--success);
+}
+
+/* KPI STICKY BAR */
+
+.kpi-grid{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:15px;
+margin-bottom:40px;
+
+position:sticky;
+top:0;
+z-index:10;
+background:#f4f7f9;
+padding:10px 0;
+}
+
+.kpi-card{
+background:white;
+padding:15px;
+border-radius:10px;
+border:1px solid #eee;
+text-align:center;
+}
+
+.kpi-val{
+font-size:1.8em;
+font-weight:bold;
+margin:8px 0;
+color:var(--primary);
+}
+
+.delta{
+font-weight:bold;
+font-size:0.85em;
+}
+
+.up{color:var(--success);}
+.down{color:var(--danger);}
+
+/* CHART LAYOUT */
+
+.charts-grid{
+display:grid;
+grid-template-columns:1.5fr 1fr;
+gap:30px;
+margin-bottom:40px;
+}
+
+.chart-box{
+background:white;
+border:1px solid #eee;
+padding:15px;
+border-radius:8px;
+height:320px;
+}
+
+.chart-box canvas{
+height:260px !important;
+max-height:260px;
+}
+
+/* TABLE */
+
+.table-scroll{
+overflow-x:auto;
+width:100%;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+margin-top:20px;
+font-size:0.8em;
+min-width:900px;
+}
+
+th{
+text-align:left;
+background:#f8f9fa;
+padding:10px;
+border-bottom:2px solid #eee;
+color:var(--primary);
+}
+
+td{
+padding:10px;
+border-bottom:1px solid #eee;
+}
+
+.col-divider{
+border-left:2px solid #eee;
+}
+
+tr.total-row{
+background:#f1f2f6;
+font-weight:bold;
+border-top:2px solid #2c3e50;
+font-size:0.9em;
+}
+
+/* BUTTONS */
+
+.controls{
+display:flex;
+gap:10px;
+}
+
+.btn{
+border:none;
+padding:10px 20px;
+border-radius:6px;
+cursor:pointer;
+font-weight:bold;
+font-size:0.9em;
+}
+
+.btn-print{
+background:var(--accent);
+color:white;
+}
+
+.btn-reset{
+background:var(--gray);
+color:white;
+}
+
+.btn-logo{
+background:#eee;
+color:#333;
+border:1px solid #ccc;
+}
+
+/* MOBILE OPTIMIZATION */
+
+@media(max-width:768px){
+
+.charts-grid{
+grid-template-columns:1fr;
+}
+
+.kpi-grid{
+grid-template-columns:1fr 1fr;
+}
+
+.setup-section{
+grid-template-columns:1fr;
+}
+
+.container{
+padding:20px;
+}
+
+}
+
+@media print{
+.setup-section,.controls,.btn-logo,#removeLogoBtn{
+display:none!important;
+}
+.container{
+box-shadow:none;
+border:none;
+padding:0;
+}
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<header>
+<div class="header-left">
+<img id="logoPreview">
+<div>
+<h1 style="margin:0;text-transform:uppercase;">Sales Performance</h1>
+<p style="color:#666;margin:5px 0 0 0;font-weight:500;">
+<span id="displayDatePrev">PRIOR PERIOD</span>
+vs
+<span id="displayDateCurr">CURRENT PERIOD</span>
+</p>
+</div>
+</div>
+
+<div class="controls">
+<button class="btn btn-reset" onclick="resetDashboard()">Reset</button>
+<button class="btn btn-print" onclick="window.print()">Export PDF</button>
+</div>
+</header>
+
+<div class="setup-section">
+
+<div class="input-group">
+<label><b>1. Prior Period</b></label>
+<input type="text" id="dateInputPrev" placeholder="Jan 1 - Mar 12, 2025" oninput="syncDates()">
+<input type="file" id="filePrev" accept=".csv">
+<div id="statusPrev" class="file-status">Upload CSV...</div>
+</div>
+
+<div class="input-group">
+<label><b>2. Current Period</b></label>
+<input type="text" id="dateInputCurr" placeholder="Jan 1 - Mar 12, 2026" oninput="syncDates()">
+<input type="file" id="fileCurr" accept=".csv">
+<div id="statusCurr" class="file-status">Upload CSV...</div>
+</div>
+
+<div class="input-group">
+<label><b>3. Branding</b></label>
+<input type="file" id="logoInput" accept="image/*" style="display:none" onchange="loadLogo(this)">
+<button class="btn btn-logo" onclick="document.getElementById('logoInput').click()">Upload Logo</button>
+<button class="btn btn-logo" id="removeLogoBtn" onclick="removeLogo()" style="display:none">Remove Logo</button>
+</div>
+
+</div>
+
+<div id="dashboard" style="display:none">
+
+<div class="kpi-grid">
+<div class="kpi-card">
+<label>Total Units</label>
+<div class="kpi-val" id="unitsVal">0</div>
+<div id="unitsDelta" class="delta"></div>
+</div>
+
+<div class="kpi-card">
+<label>Total Sales</label>
+<div class="kpi-val" id="salesVal">$0</div>
+<div id="salesDelta" class="delta"></div>
+</div>
+
+<div class="kpi-card">
+<label>Gross Profit</label>
+<div class="kpi-val" id="profitVal">$0</div>
+<div id="profitDelta" class="delta"></div>
+</div>
+
+<div class="kpi-card">
+<label>Avg Margin</label>
+<div class="kpi-val" id="gpVal">0%</div>
+<div id="gpDelta" class="delta"></div>
+</div>
+</div>
+
+<div class="charts-grid">
+
+<div class="chart-box">
+<h3>Top Manufacturer Comparison</h3>
+<canvas id="mfgChart"></canvas>
+</div>
+
+<div class="chart-box">
+<h3>Margin Mix</h3>
+<canvas id="pieChart"></canvas>
+</div>
+
+</div>
+
+<h3>Manufacturer Performance</h3>
+
+<div class="table-scroll">
+<table id="mfgTable">
+<thead>
+<tr>
+<th>Manufacturer</th>
+<th class="col-divider">Prior Units</th>
+<th>Curr Units</th>
+<th>Unit Growth</th>
+<th class="col-divider">Prior Sales</th>
+<th>Curr Sales</th>
+<th>Sales Growth</th>
+<th class="col-divider">Prior GP%</th>
+<th>Curr GP%</th>
+<th>Margin Growth</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+
+</div>
+</div>
+
+<script>
+
+let dataPrev=null
+let dataCurr=null
+let mfgChart
+let pieChart
+
+function syncDates(){
+document.getElementById('displayDatePrev').innerText=document.getElementById('dateInputPrev').value||"PRIOR PERIOD"
+document.getElementById('displayDateCurr').innerText=document.getElementById('dateInputCurr').value||"CURRENT PERIOD"
+}
+
+document.getElementById('filePrev').addEventListener('change',(e)=>handleFile(e,'prev'))
+document.getElementById('fileCurr').addEventListener('change',(e)=>handleFile(e,'curr'))
+
+function handleFile(event,type){
+
+const file=event.target.files[0]
+
+Papa.parse(file,{
+header:false,
+skipEmptyLines:true,
+complete:function(results){
+
+const processed=processRawCSV(results.data)
+
+if(type==='prev'){
+dataPrev=processed
+document.getElementById('statusPrev').innerText="✓ Loaded"
+}
+
+else{
+dataCurr=processed
+document.getElementById('statusCurr').innerText="✓ Loaded"
+}
+
+if(dataPrev&&dataCurr)updateDashboard()
+
+}
+})
+
+}
+
+function processRawCSV(rows){
+
+const headerIndex=rows.findIndex(row=>row.includes("Product Manufracturer"))
+
+if(headerIndex===-1)return null
+
+const headers=rows[headerIndex]
+const dataRows=rows.slice(headerIndex+1)
+
+const colMap={
+mfg:headers.indexOf("Product Manufracturer"),
+units:headers.indexOf("Unit Sales"),
+sales:headers.indexOf("Cumulative Sales($)"),
+cost:headers.indexOf("Extended Current Cost($)")
+}
+
+const summary={}
+let totals={units:0,sales:0,cost:0}
+
+dataRows.forEach(row=>{
+
+const mfg=row[colMap.mfg]
+const units=parseInt(row[colMap.units])||0
+const sales=parseFloat(String(row[colMap.sales]).replace(/[$,]/g,''))||0
+const cost=parseFloat(String(row[colMap.cost]).replace(/[$,]/g,''))||0
+
+if(!summary[mfg])summary[mfg]={units:0,sales:0,cost:0}
+
+summary[mfg].units+=units
+summary[mfg].sales+=sales
+summary[mfg].cost+=cost
+
+totals.units+=units
+totals.sales+=sales
+totals.cost+=cost
+
+})
+
+return{summary,totals}
+
+}
+
+function updateDashboard(){
+
+document.getElementById('dashboard').style.display='block'
+
+const labels=Object.keys(dataCurr.summary).slice(0,10)
+
+if(mfgChart)mfgChart.destroy()
+
+mfgChart=new Chart(document.getElementById('mfgChart'),{
+
+type:'bar',
+
+data:{
+labels:labels,
+datasets:[
+{
+label:'Prior',
+data:labels.map(m=>dataPrev.summary[m]?.sales||0),
+backgroundColor:'#bdc3c7'
+},
+{
+label:'Current',
+data:labels.map(m=>dataCurr.summary[m]?.sales||0),
+backgroundColor:'#3498db'
+}
+]
+},
+
+options:{
+responsive:true,
+maintainAspectRatio:false,
+animation:{duration:1200}
+}
+
+})
+
+if(pieChart)pieChart.destroy()
+
+pieChart=new Chart(document.getElementById('pieChart'),{
+
+type:'doughnut',
+
+data:{
+labels:['Profit','COGS'],
+datasets:[{
+data:[
+dataCurr.totals.sales-dataCurr.totals.cost,
+dataCurr.totals.cost
+],
+backgroundColor:['#27ae60','#ecf0f1']
+}]
+},
+
+options:{
+responsive:true,
+maintainAspectRatio:false,
+animation:{duration:1200}
+}
+
+})
+
+}
+
+function resetDashboard(){
+
+dataPrev=null
+dataCurr=null
+
+document.getElementById('filePrev').value=""
+document.getElementById('fileCurr').value=""
+
+document.getElementById('dashboard').style.display='none'
+
+}
+
+</script>
+
+</body>
+</html>
